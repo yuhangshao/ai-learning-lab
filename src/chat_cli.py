@@ -24,6 +24,8 @@ from openai import (
     APIConnectionError,
     APITimeoutError,
     AuthenticationError,
+    BadRequestError,
+    InternalServerError,
     OpenAI,
     RateLimitError,
 )
@@ -85,10 +87,15 @@ def chat_once(client: OpenAI, model: str, messages: list[dict], max_retries: int
             )
             return _consume_stream(resp)
         except AuthenticationError:
-            # 密钥错误重试没有意义，直接失败，避免浪费时间
+            # 鉴权错误：密钥错了重试多少次都一样，直接失败
             log.error("鉴权失败：检查 LLM_API_KEY 是否正确、是否过期")
             raise SystemExit(1)
-        except (RateLimitError, APITimeoutError, APIConnectionError) as e:
+        except BadRequestError as e:
+            # 400：请求本身不合法（上下文超长、参数错误等），重试没有意义
+            log.error("请求不合法：%s", e.message)
+            raise SystemExit(1)
+        except (RateLimitError, APITimeoutError, APIConnectionError, InternalServerError) as e:
+            # 只有“暂时性错误”才重试：限流 429、超时、网络断开、服务端 5xx
             wait = 2 ** (attempt - 1)
             if attempt == max_retries:
                 log.error("重试 %d 次仍失败：%s", max_retries, e)

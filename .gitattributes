@@ -1,0 +1,2 @@
+# 统一用 LF，避免 Windows/Linux 混着开发时每个文件都显示被改
+* text=auto eol=lf
